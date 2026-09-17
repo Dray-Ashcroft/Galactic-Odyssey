@@ -10,7 +10,7 @@
 >
 🌌 **Cosmology** · 🌀 **Cosmic Evolution** · ☀️ **Solar System**
 
-**🔬 [Explore the Simulation](https://galactic-odyssey.dray-ashcroft.workers.dev/)**
+**🔬 [Explore the Simulation](https://galactic-odyssey.stark-kodex.workers.dev)**
 
 ---
 
