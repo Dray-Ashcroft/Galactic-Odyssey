@@ -158,7 +158,7 @@ It must be opened through a web server, not by double-clicking `index.html` (bro
 
 | Contributor | Role |
 |---|---|
-| Aditya Sai Prasad, MSc. Agri Entomology, ASRB NET | Project Designer (AI-assisted development) |
+| Aditya Sai Prasad, MSc. Agri Entomology, ASRB NET | Director & Science Lead (AI-assisted development) |
 | Claude Opus 5.5 | Development |
 | OpenAI Astra 6 | Image Generation |
 | Perplexity Sonar 2 | Scientific Reasoning |
