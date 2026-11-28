@@ -1,0 +1,1670 @@
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/ibm-plex-sans-latin-700-normal.woff2') format('woff2');
+}
+
+/*
+  style.css
+  --------------------------------------------------------------------
+  Design concept: a mission-control / observatory HUD floating over a
+  deep-space void. The one signature element is the bottom timeline —
+  its fill and tick colors are the *actual* per-epoch temperature
+  colors from the data model (see data/epochs.js), so the gradient the
+  user sees, white-hot fading through ember to the cool cyan of today,
+  is a direct visualization of the Temperature Model rather than a
+  decorative accent. Everything else stays quiet so that signature
+  reads clearly, and so future scene visuals have room to be the star.
+*/
+
+:root {
+  /* --- Color tokens -------------------------------------------------- */
+  --void: #05070c;
+  --panel: rgba(12, 17, 32, 0.72);
+  --panel-border: rgba(255, 255, 255, 0.08);
+  --text-primary: #f2ede1;
+  --text-dim: #8891a8;
+  --epoch-accent: #ffb27a; /* overwritten per-epoch by UIManager */
+  --focus-ring: #6fd6c9;
+
+  /* --- Material You glass-dock tokens (bottom transport bar only) ---- */
+  --glass-surface: rgba(18, 20, 32, 0.55);
+  --glass-surface-strong: rgba(255, 255, 255, 0.07);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-accent-violet: rgba(138, 110, 255, 0.35);
+  --glass-accent-cyan: rgba(111, 214, 201, 0.28);
+
+  /* --- Type tokens ----------------------------------------------------- */
+  /* One typeface throughout: IBM Plex Sans, bundled (assets/fonts, SIL
+     OFL 1.1) so it works offline. Numbers use tabular figures so the
+     time and temperature readouts don't jitter as they change. */
+  --font-body: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: var(--font-body);
+  --font-scientific: var(--font-body);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--void);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* --- Viewport / canvas ------------------------------------------------- */
+
+#viewport {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#scene-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Epoch crossfade: a frozen copy of the outgoing epoch's last frame,
+   faded out over the incoming one (see main.js). */
+#transition-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#transition-canvas.is-fading {
+  transition: opacity 0.9s ease-out;
+}
+
+/* --- Story layer: chapter card + captions (StoryOverlay.js) ------------- */
+#hud-chapter {
+  display: block;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--epoch-accent);
+  margin-bottom: 2px;
+}
+
+#chapter-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.98);
+  width: min(86vw, 460px);
+  padding: 22px 24px;
+  text-align: center;
+  background: rgba(8, 11, 22, 0.62);
+  border: 1px solid var(--panel-border);
+  border-radius: 18px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease, transform 0.7s ease;
+  z-index: 20;
+}
+
+#chapter-card.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+  pointer-events: auto; /* tap to dismiss */
+}
+
+#chapter-card-number {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--epoch-accent);
+}
+
+#chapter-card-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.15;
+  margin: 8px 0 6px;
+  color: var(--text-primary);
+}
+
+#chapter-card-subtitle {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+#story-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 205px;
+  transform: translate(-50%, 6px);
+  width: max-content;
+  max-width: min(90vw, 560px);
+  margin: 0;
+  padding: 8px 14px;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--text-primary);
+  background: rgba(8, 11, 22, 0.6);
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--epoch-accent);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+  z-index: 15;
+}
+
+#story-caption.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Colour key (legend) for particle epochs */
+#legend {
+  position: absolute;
+  right: 10px;
+  bottom: 270px;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(62vw, 260px);
+}
+
+#legend[hidden] {
+  display: none;
+}
+
+#legend-toggle {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  background: rgba(8, 11, 22, 0.7);
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+#legend-toggle[aria-expanded="true"] {
+  border-color: var(--epoch-accent);
+}
+
+#legend-list {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  background: rgba(8, 11, 22, 0.72);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  gap: 7px;
+}
+
+#legend-list[hidden] {
+  display: none;
+}
+
+.legend-item {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  align-items: center;
+  column-gap: 8px;
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.legend-item small {
+  display: block;
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+}
+
+.legend-swatch {
+  justify-self: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 6px var(--swatch);
+}
+
+.legend-swatch.is-small {
+  width: 7px;
+  height: 7px;
+}
+
+#legend.is-preview #legend-toggle {
+  opacity: 0.38;
+  cursor: default;
+  border-color: var(--panel-border);
+}
+
+.legend-swatch.is-ring {
+  width: 13px;
+  height: 13px;
+  background: transparent;
+  border: 1.5px solid var(--swatch);
+  box-shadow: 0 0 5px var(--swatch);
+}
+
+.legend-swatch.is-glow {
+  width: 16px;
+  height: 16px;
+  background: radial-gradient(circle, var(--swatch) 0%, var(--swatch) 25%, transparent 72%);
+  box-shadow: none;
+}
+
+/* --- HUD shell ----------------------------------------------------------- */
+
+#hud {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none; /* re-enabled on interactive children below */
+  padding: clamp(16px, 3vw, 32px);
+}
+
+#hud-top {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 2vw, 18px);
+}
+
+/* --- Branding: title + subtitle + spiral-galaxy icon ------------------ */
+/* Purely decorative (see aria-hidden on the element) - not wired to
+   UIManager, never changes per-epoch, matches the reference image's
+   layout (circular icon left, title+subtitle stacked right) with a
+   violet/purple palette instead of the reference's green. */
+
+#hud-brand {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 1.6vw, 16px);
+  width: 100%;
+  text-align: left;
+}
+
+#hud-brand-icon {
+  position: relative;
+  flex: none;
+  width: clamp(36px, 5vw, 54px);
+  height: clamp(36px, 5vw, 54px);
+}
+
+#hud-brand-icon::before {
+  /* Soft outer glow, bleeding outward from the ring - the reference
+     image's signature "glowing badge" look. */
+  content: '';
+  position: absolute;
+  inset: -70%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(170, 120, 255, 0.5), rgba(170, 120, 255, 0) 68%);
+  filter: blur(3px);
+  z-index: -1;
+}
+
+.hud-brand-icon-ring {
+  fill: #1a1330;
+  stroke: #4a3570;
+  stroke-width: 1;
+}
+
+.hud-brand-icon-arm {
+  fill: none;
+  stroke: #bb92f3;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.hud-brand-icon-core {
+  fill: #ecdfff;
+}
+
+#hud-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#hud-brand-title {
+  font-family: var(--font-body);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  font-size: clamp(1.05rem, 2.6vw, 1.7rem);
+  line-height: 1.15;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+#hud-brand-subtitle {
+  font-family: var(--font-body);
+  font-size: clamp(0.68rem, 1.3vw, 0.85rem);
+  line-height: 1.3;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+#hud-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+#hud-epoch-block {
+  pointer-events: auto;
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--epoch-accent);
+  border-radius: 4px;
+  padding: 14px 40px 14px 18px;
+  max-width: 34rem;
+  backdrop-filter: blur(6px);
+  transition: border-left-color 0.6s ease;
+}
+
+.hud-mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+#hud-epoch-index {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+#hud-epoch-name {
+  font-family: var(--font-scientific);
+  font-weight: 700;
+  font-size: clamp(1.125rem, 1.6vw, 1.25rem); /* 18px - 20px */
+  line-height: 1.25;
+  margin: 0 0 6px;
+  color: var(--text-primary);
+}
+
+/* Key points: short, crisp lines with accent-coloured markers. */
+#hud-epoch-summary {
+  font-family: var(--font-scientific);
+  font-weight: 400;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+  font-size: clamp(0.8125rem, 1vw, 0.875rem); /* 13px - 14px */
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+#hud-epoch-summary li {
+  position: relative;
+  padding-left: 14px;
+}
+
+#hud-epoch-summary li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.5em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--epoch-accent);
+}
+
+#hud-epoch-block {
+  cursor: pointer; /* the whole card toggles its key points */
+}
+
+#hud-epoch-block.is-collapsed #hud-epoch-name {
+  margin-bottom: 0;
+}
+
+/* --- Collapsible cards ---------------------------------------------- */
+/* Both header cards can be collapsed to just their heading line (epoch
+   index/name; readout labels) via a small chevron toggle, so a reader
+   can reclaim screen space for the simulation itself without losing
+   the information — it's one tap away, not deleted. */
+
+.hud-card-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-card-toggle:hover {
+  color: var(--text-primary);
+  border-color: var(--epoch-accent);
+}
+
+.hud-toggle-chevron {
+  display: inline-block;
+  font-size: 0.7rem;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+#hud-epoch-block.is-collapsed .hud-toggle-chevron {
+  transform: rotate(-90deg);
+}
+
+#hud-epoch-block.is-collapsed #hud-epoch-summary {
+  display: none;
+}
+
+/* --- Footer / transport + timeline ------------------------------------ */
+
+#hud-footer {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#hud-form-planets-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+#hud-form-planets {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-accent-violet);
+  color: var(--text-primary);
+}
+
+#hud-form-planets.is-hidden {
+  display: none;
+}
+
+#hud-form-planets-group {
+  position: relative; /* anchors the info button + popup below to this group specifically, not the wider centered wrap */
+  display: inline-flex;
+}
+
+#hud-scale-info-button {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-style: italic;
+  font-weight: 700;
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-border);
+  color: var(--text-dim);
+  cursor: pointer;
+  z-index: 2;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#hud-scale-info-button:hover,
+#hud-scale-info-button[aria-expanded="true"] {
+  background: var(--glass-accent-violet);
+  color: var(--text-primary);
+}
+
+#hud-scale-info-button.is-hidden {
+  display: none;
+}
+
+/* "Not to scale" popup - shown/hidden by #hud-scale-info-button
+   (UIManager.js), anchored just above the button group and
+   horizontally centered on it. Same small, low-contrast, factual-
+   caveat framing as before - just on-demand now instead of always
+   visible. */
+#hud-scale-note {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  margin-bottom: 8px;
+  width: max-content;
+  max-width: min(16rem, calc(100vw - 48px));
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 7px 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 1;
+}
+
+#hud-scale-note.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+#hud-scale-note.is-hidden {
+  display: none;
+}
+
+/* --- Bottom-left dock: readout chips + round glass transport ---------- */
+/* Material 3-style: pill "assist chips" with a round icon for cosmic time
+   and temperature, and fully round glass buttons for prev / play-pause /
+   next / speed. Everything sits in the bottom-left corner. */
+
+#hud-dock {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#hud-readouts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.hud-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+  padding: 4px 14px 4px 4px;
+  border-radius: 999px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.hud-chip-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--epoch-accent) 22%, transparent);
+  color: var(--epoch-accent);
+}
+
+.hud-chip-icon svg,
+.hud-icon-button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.hud-chip-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.hud-chip-label {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.hud-chip dd {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+#hud-transport {
+  display: flex;
+  align-items: center;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+#hud-transport-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-icon-button {
+  font-family: var(--font-body);
+  background: var(--glass-surface-strong);
+  color: var(--text-primary);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  position: relative;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.hud-icon-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.hud-icon-button:active {
+  transform: scale(0.93);
+}
+
+.hud-icon-button:focus-visible,
+select:focus-visible,
+.hud-timeline-tick:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.hud-nav-button {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+
+.hud-play-toggle {
+  /* Primary action: larger, tonal-filled in the epoch accent. */
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--epoch-accent) 30%, rgba(20, 22, 40, 0.6));
+  border-color: color-mix(in srgb, var(--epoch-accent) 55%, transparent);
+}
+
+.hud-play-toggle svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Speed: a round button showing the current speed; the native select
+   sits invisibly on top so the OS picker still opens on tap. */
+#hud-speed-pill {
+  overflow: hidden;
+  flex-direction: column;
+  gap: 0;
+}
+
+.hud-speed-icon {
+  display: none;
+}
+
+#hud-speed-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: transparent;
+  color: var(--text-primary);
+  border: none;
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  text-align: center;
+  text-align-last: center;
+}
+
+#hud-speed-select option {
+  background: var(--void);
+}
+
+/* --- Timeline: the signature element ----------------------------------- */
+
+#hud-timeline-wrap {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 14px 16px 10px;
+  backdrop-filter: blur(6px);
+}
+
+#hud-timeline-track {
+  position: relative;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+}
+
+#hud-timeline-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: linear-gradient(
+    90deg,
+    #f5f0e6 0%,
+    #ffb27a 18%,
+    #3b3550 32%,
+    #bfe4ff 40%,
+    #7a8cff 48%,
+    #ffcf7a 56%,
+    #ffe3b0 64%,
+    #ff9d5c 70%,
+    #c9633a 82%,
+    #6fd6c9 100%
+  );
+  border-radius: 2px;
+  transition: width 0.15s linear;
+}
+
+#hud-timeline {
+  position: absolute;
+  inset: -10px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hud-timeline-tick {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--void);
+  background: var(--tick-color, var(--text-dim));
+  cursor: pointer;
+  opacity: 0.55;
+  transform: scale(0.8);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  padding: 0;
+}
+
+.hud-timeline-tick:hover {
+  opacity: 1;
+}
+
+.hud-timeline-tick.is-active {
+  opacity: 1;
+  transform: scale(1.15);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+
+/* --- Utility ----------------------------------------------------------- */
+
+.is-hidden {
+  display: none !important;
+}
+
+/* --- Galaxy info panel (Galaxy Formation epoch only) -------------------- */
+/* Same glass/panel language as the epoch and readouts cards above -
+   shown only while a galaxy is selected in the Galaxy Formation epoch;
+   UIManager toggles .is-hidden, it never appears any other epoch. */
+
+/* Planet selection label - deliberately small (name only, no facts
+   list) per the spec's own "do not create a large popup" requirement.
+   Position (left/top) is set inline by UIManager.js at selection time,
+   clamped to the viewport so it stays visible on mobile - see that
+   file's _renderPlanetLabel(). */
+#hud-planet-label {
+  pointer-events: none;
+  position: absolute;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-accent-cyan);
+  border-radius: 10px;
+  padding: 6px 12px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+#hud-planet-label.is-hidden {
+  display: none;
+}
+
+#hud-planet-label-name {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* "Not to scale" caption now lives as a popup near #hud-form-planets
+   (see the rule near #hud-form-planets-group above) - this old
+   fixed-corner version is superseded. */
+
+#hud-galaxy-panel {
+  pointer-events: auto;
+  position: absolute;
+  right: 24px;
+  bottom: 116px;
+  width: min(20rem, calc(100vw - 48px));
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--epoch-accent);
+  border-radius: 4px;
+  padding: 14px 18px;
+  backdrop-filter: blur(6px);
+}
+
+#hud-galaxy-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  margin: 0 0 10px;
+  color: var(--text-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#hud-galaxy-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.hud-galaxy-fact dt {
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hud-galaxy-fact dd {
+  margin: 2px 0 0;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+#hud-galaxy-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#hud-galaxy-actions .hud-icon-button {
+  border-radius: 4px;
+  text-align: center;
+  width: 100%;
+}
+
+/* --- Small screens --------------------------------------------------- */
+
+@media (max-width: 640px) {
+  #hud {
+    padding: 12px;
+  }
+
+  #hud-header {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* The epoch card and readouts panel were eating up to ~40% of a phone's
+     vertical space, crowding out the simulation itself. Everything below
+     shrinks padding/type instead of hiding any content. */
+  #hud-epoch-block {
+    padding: 10px 38px 10px 14px;
+  }
+
+  #hud-epoch-index {
+    margin-bottom: 2px;
+  }
+
+  #hud-epoch-name {
+    font-size: 1.125rem; /* 18px - low end of the 18-20px range, not below it */
+    margin-bottom: 4px;
+  }
+
+  #hud-epoch-summary {
+    font-size: 0.8125rem; /* 13px - low end of the 13-14px range, not below it */
+    line-height: 1.4;
+  }
+
+  .hud-card-toggle {
+    width: 22px;
+    height: 22px;
+    top: 6px;
+    right: 6px;
+  }
+
+
+  .hud-chip {
+    min-width: 128px;
+  }
+
+  .hud-nav-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .hud-play-toggle {
+    width: 48px;
+    height: 48px;
+  }
+
+  #hud-transport-nav {
+    gap: 6px;
+  }
+
+  #hud-galaxy-panel {
+    right: 12px;
+    left: 12px;
+    bottom: 148px;
+    width: auto;
+  }
+}
+
+/* =====================================================================
+   MINIMAL LAYOUT (three zones that never overlap)
+   Top: compact epoch pill (left) + round Key button (right)
+   Middle: the scene, nothing permanent on it
+   Bottom: caption (auto-hides) > thin timeline > one glass control bar
+   ===================================================================== */
+
+/* Brand title: shown with the opening chapter card, then tucks away. */
+#hud-brand {
+  transition: opacity 0.6s ease, transform 0.6s ease, max-height 0.6s ease, margin 0.6s ease;
+  max-height: 80px;
+}
+
+#hud-brand.is-tucked {
+  opacity: 0;
+  transform: translateY(-24px);
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+#hud-top {
+  gap: 10px;
+}
+
+/* Epoch pill: one line collapsed; key points drop down when opened. */
+#hud-epoch-block {
+  max-width: calc(100% - 56px); /* leave room for the Key button on the right */
+  border-radius: 18px;
+  border-left-width: 1px;
+  border-color: var(--glass-border);
+  background: var(--glass-surface);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  padding: 10px 40px 10px 14px;
+}
+
+#hud-epoch-block.is-collapsed {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 36px 7px 14px;
+  border-radius: 999px;
+  width: fit-content;
+}
+
+#hud-epoch-block.is-collapsed #hud-chapter {
+  display: none;
+}
+
+#hud-epoch-block.is-collapsed #hud-epoch-index {
+  margin: 0;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+#hud-epoch-block.is-collapsed #hud-epoch-name {
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#hud-epoch-block.is-collapsed .hud-card-toggle {
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+}
+
+/* Key: a round icon button at the top-right; its list drops down. */
+#legend {
+  top: clamp(16px, 3vw, 32px);
+  right: clamp(16px, 3vw, 32px);
+  bottom: auto;
+  transition: top 0.6s ease;
+}
+
+#legend-toggle {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+#legend-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+/* Caption: just above the timeline, fades out on its own. */
+#story-caption {
+  bottom: 118px;
+}
+
+/* Timeline: a slim progress line with small epoch dots, no panel. */
+#hud-timeline-wrap {
+  background: none;
+  border: none;
+  backdrop-filter: none;
+  padding: 6px 10px 2px;
+}
+
+#hud-timeline-track {
+  height: 3px;
+}
+
+.hud-timeline-tick {
+  width: 11px;
+  height: 11px;
+}
+
+/* One glass bar: time + temperature left, playback right. */
+#hud-footer {
+  gap: 6px;
+}
+
+#hud-dock {
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px 5px 14px;
+  border-radius: 999px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+#hud-readouts {
+  gap: 1px;
+  min-width: 0;
+}
+
+.hud-chip {
+  min-width: 0;
+  padding: 0;
+  gap: 6px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.hud-chip-icon {
+  width: 18px;
+  height: 18px;
+  background: none;
+}
+
+.hud-chip-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.hud-chip-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.hud-chip-label {
+  display: none; /* icon says what it is; full wording is the tooltip */
+}
+
+.hud-chip dd {
+  font-size: 0.82rem;
+}
+
+#hud-temperature-chip dd {
+  color: var(--text-dim);
+}
+
+#hud-transport {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#hud-form-planets-wrap {
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  #legend {
+    top: 12px;
+    right: 12px;
+  }
+
+  #story-caption {
+    bottom: 108px;
+  }
+
+  .hud-nav-button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .hud-play-toggle {
+    width: 46px;
+    height: 46px;
+  }
+
+  #hud-transport-nav {
+    gap: 4px;
+  }
+
+  #hud-galaxy-panel {
+    bottom: 120px;
+  }
+}
+
+/* Finale: the caption sits above the Form Planets chip. */
+body.is-finale #story-caption {
+  bottom: 168px;
+}
+
+@media (max-width: 640px) {
+  body.is-finale #story-caption {
+    bottom: 160px;
+  }
+}
+
+/* Tabular figures wherever numbers tick. */
+#hud-readouts dd,
+#hud-epoch-index,
+#hud-speed-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Formation of Atoms: H / He mass counter (top left, under the epoch pill). */
+#atom-abundance {
+  position: fixed;
+  top: calc(clamp(16px, 3vw, 32px) + 50px);
+  left: clamp(16px, 3vw, 32px);
+  z-index: 5;
+  width: 170px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+  pointer-events: none;
+}
+
+#atom-abundance.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+#atom-abundance .ab-row {
+  display: grid;
+  grid-template-columns: 20px 1fr 34px;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+
+#atom-abundance .ab-label {
+  color: var(--text-primary, #fff);
+  font-weight: 600;
+}
+
+#atom-abundance .ab-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+#atom-abundance .ab-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+#atom-abundance .ab-h { background: #ff9d5c; }
+#atom-abundance .ab-he { background: #c9ccd6; }
+
+#atom-abundance .ab-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#atom-abundance .ab-note {
+  margin-top: 2px;
+  font-size: 0.66rem;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+/* Timeline dots sit ON the line, never under it: each dot is opaque and
+   wears a thin ring of background colour, so the line stops at its edge.
+   Upcoming dots are dimmed by mixing toward the background, not by
+   transparency (transparency let the line show through). */
+.hud-timeline-tick {
+  position: relative;
+  z-index: 1;
+  opacity: 1;
+  transform: none;
+  border: none;
+  background: color-mix(in srgb, var(--tick-color, #888) 45%, #0b0d14);
+  box-shadow: 0 0 0 3px #05060a;
+  transition: transform 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.hud-timeline-tick:hover {
+  background: var(--tick-color, #888);
+}
+
+.hud-timeline-tick.is-past {
+  background: color-mix(in srgb, var(--tick-color, #888) 80%, #0b0d14);
+}
+
+.hud-timeline-tick.is-active {
+  background: var(--tick-color, #888);
+  transform: scale(1.35);
+  box-shadow: 0 0 0 2.5px #05060a, 0 0 10px 1px color-mix(in srgb, var(--tick-color, #888) 60%, transparent);
+  animation: tick-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes tick-breathe {
+  0%, 100% { box-shadow: 0 0 0 2.5px #05060a, 0 0 6px 0 color-mix(in srgb, var(--tick-color, #888) 45%, transparent); }
+  50% { box-shadow: 0 0 0 2.5px #05060a, 0 0 12px 2px color-mix(in srgb, var(--tick-color, #888) 70%, transparent); }
+}
+
+/* Tap: a soft ring ripples out from the dot. */
+.hud-timeline-tick::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--tick-color, #fff);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-timeline-tick.is-tapped::after {
+  animation: tick-ripple 0.5s ease-out;
+}
+
+@keyframes tick-ripple {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+.hud-timeline-tick:active {
+  transform: scale(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-timeline-tick.is-active { animation: none; }
+  .hud-timeline-tick.is-tapped::after { animation: none; }
+}
+
+/* --- Credits: (c) button beside the epoch title + card ---------------- */
+#hud-header {
+  flex-direction: row; /* also on phones: (c) sits to the right of the title */
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+#hud-epoch-block {
+  max-width: calc(100% - 104px); /* room for (c) and the Key button */
+  min-width: 0;
+}
+
+#credits-button {
+  flex: none;
+  margin-top: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0 0 1px;
+  font: 600 15px/1 var(--font-body);
+  color: var(--text-dim);
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+#credits-button:hover,
+#credits-button[aria-expanded='true'] {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+#credits-button:active {
+  transform: scale(0.92);
+}
+
+#credits-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(3, 4, 8, 0.6);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+#credits-overlay.is-visible {
+  opacity: 1;
+}
+
+#credits-overlay[hidden] {
+  display: none;
+}
+
+#credits-card {
+  width: min(440px, 100%);
+  max-height: min(78vh, 640px);
+  overflow-y: auto;
+  padding: 18px 20px 16px;
+  border-radius: 20px;
+  background: rgba(14, 16, 26, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  transform: translateY(8px) scale(0.98);
+  transition: transform 0.2s ease;
+}
+
+#credits-overlay.is-visible #credits-card {
+  transform: none;
+}
+
+.credits-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.credits-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.credits-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#credits-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.credits-person {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  margin-bottom: 14px;
+}
+
+.credits-role {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--epoch-accent, #ffb27a);
+}
+
+.credits-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.credits-note,
+.credits-use,
+.credits-by {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+#credits-card h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 0 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.credits-licence {
+  font-size: 0.7rem;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.credits-models li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.credits-models li:last-child {
+  border-bottom: none;
+}
+
+.credits-models a {
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.credits-models a:hover {
+  text-decoration: underline;
+}
+
+.credits-models .credits-by {
+  grid-column: 1;
+}
+
+.credits-models .credits-use {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  text-align: right;
+}
+
+.credits-foot {
+  margin: 12px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+/* Top: the epoch pill sits at the centre of the screen with (c) on its
+   right. An invisible spacer the width of (c) on the left keeps the pill
+   itself truly centred; the Key button keeps the top-right corner. */
+#hud-header {
+  justify-content: center;
+}
+
+#hud-header::before {
+  content: '';
+  flex: none;
+  width: 30px;
+}
+
+#hud-epoch-block {
+  max-width: calc(100% - 2 * 76px);
+}
+
+#hud-epoch-block.is-collapsed {
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  /* Centred pill on phones: slightly smaller type so full epoch names fit
+     between the screen centre and the Key button. */
+  #hud-epoch-block.is-collapsed {
+    gap: 5px;
+    padding: 7px 26px 7px 11px;
+  }
+
+  #hud-epoch-block.is-collapsed #hud-epoch-name {
+    font-size: 0.76rem;
+    letter-spacing: -0.005em;
+  }
+
+  #hud-epoch-block.is-collapsed #hud-epoch-index {
+    font-size: 0.62rem;
+  }
+}
