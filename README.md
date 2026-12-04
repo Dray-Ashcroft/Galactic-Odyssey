@@ -96,7 +96,7 @@ Each of the 12 epochs is its own animated scene with a live cosmic-time and temp
 | Tap | Select galaxies and planets where available |
 | Tap (First Stars) | Tap a star to make it explode; tap its debris cloud to collapse it into new stars |
 | Key | Round button, top right: colour key (faded in 01, active in 02–04) |
-| © | Beside the title: credits for the designer and every 3D model (pauses while open) |
+| © | Beside the title: credits for concept and science and every 3D model (pauses while open) |
 
 ---
 
@@ -158,7 +158,7 @@ It must be opened through a web server, not by double-clicking `index.html` (bro
 
 | Contributor | Role |
 |---|---|
-| Aditya Sai Prasad, MSc. Agri Entomology, ASRB NET | Director & Science Lead (AI-assisted development) |
+| Aditya Sai Prasad, MSc. Agri Entomology, ASRB NET | Concept and Science (AI-assisted development) |
 | Claude Opus 5.5 | Development |
 | OpenAI Astra 6 | Image Generation |
 | Perplexity Sonar 2 | Scientific Reasoning |

@@ -6,7 +6,7 @@
  * each GLB file's metadata.
  */
 export const PROJECT_CREDITS = [
-  { role: 'Project Designer', name: 'Aditya Sai Prasad', note: 'MSc. Agri Entomology, ASRB NET · AI-assisted development' },
+  { role: 'Concept and Science', name: 'Aditya Sai Prasad', note: 'MSc. Agri Entomology, ASRB NET · AI-assisted development' },
 ];
 
 export const MODEL_CREDITS = [

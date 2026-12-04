@@ -2,7 +2,7 @@
  * core/CreditsCard.js
  * ------------------------------------------------------------------
  * The © button beside the epoch title and the credits card it opens:
- * project designer, every 3D model's creator (CC BY 4.0) and the
+ * concept and science, every 3D model's creator (CC BY 4.0) and the
  * libraries/fonts. Opening the card pauses the simulation; closing it
  * resumes playback only if it was playing before.
  */
